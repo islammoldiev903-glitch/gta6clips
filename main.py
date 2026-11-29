@@ -83,10 +83,23 @@ def search():
     })
 
 
+
 @app.route("/videos")
 def videos():
+    import xml.etree.ElementTree as ET
+    import requests
+    import re
+
     results = []
     errors = []
+
+    keywords = [
+        "gta 6",
+        "gta vi",
+        "grand theft auto 6",
+        "grand theft auto vi",
+        "gta6"
+    ]
 
     namespaces = {
         "atom": "http://www.w3.org/2005/Atom",
@@ -97,7 +110,6 @@ def videos():
         channel_id = channel.get("channel_id")
 
         if not channel_id:
-            errors.append(channel["name"] + ": нет ID канала")
             continue
 
         feed_url = (
@@ -116,33 +128,42 @@ def videos():
             root = ET.fromstring(response.text)
 
             for entry in root.findall("atom:entry", namespaces):
+                title = entry.findtext(
+                    "atom:title", default="", namespaces=namespaces
+                )
+
                 video_id = entry.findtext(
                     "yt:videoId", default="", namespaces=namespaces
                 )
 
+                published = entry.findtext(
+                    "atom:published", default="", namespaces=namespaces
+                )
+
+                searchable = title.lower()
+
+                if not any(word in searchable for word in keywords):
+                    continue
+
                 results.append({
                     "channel": channel["name"],
-                    "title": entry.findtext(
-                        "atom:title", default="", namespaces=namespaces
-                    ),
+                    "title": title,
                     "video_id": video_id,
                     "url": "https://www.youtube.com/watch?v=" + video_id,
-                    "published": entry.findtext(
-                        "atom:published",
-                        default="",
-                        namespaces=namespaces
-                    )
+                    "published": published
                 })
 
         except Exception:
-            errors.append(channel["name"] + ": не удалось получить RSS")
+            errors.append(channel["name"])
 
     return jsonify({
         "status": "success",
         "count": len(results),
         "videos": results,
-        "errors": errors
+        "errors": errors,
+        "filter": "GTA 6"
     })
+
 
 
 @app.route("/upload", methods=["POST"])
