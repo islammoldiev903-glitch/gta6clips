@@ -70,6 +70,62 @@ def search():
         "youtube_page": "https://www.youtube.com/results?search_query=" + quote_plus(query),
         "message": "Поисковая ссылка создана. Извлечение видео пока не настроено."
     })
+    
+
+@app.route("/videos")
+def videos():
+    import xml.etree.ElementTree as ET
+    import requests
+
+    results = []
+    errors = []
+
+    for channel in CHANNELS:
+        channel_id = channel.get("channel_id")
+
+        if not channel_id:
+            continue
+
+        try:
+            rss_url = (
+                "https://www.youtube.com/feeds/videos.xml"
+                "?channel_id=" + channel_id
+            )
+
+            response = requests.get(rss_url, timeout=20)
+            response.raise_for_status()
+
+            root = ET.fromstring(response.text)
+
+            ns = {
+                "atom": "http://www.w3.org/2005/Atom",
+                "yt": "http://www.youtube.com/xml/schemas/2015"
+            }
+
+            for entry in root.findall("atom:entry", ns):
+                results.append({
+                    "channel": channel["name"],
+                    "title": entry.findtext(
+                        "atom:title", default="", namespaces=ns
+                    ),
+                    "video_id": entry.findtext(
+                        "yt:videoId", default="", namespaces=ns
+                    ),
+                    "published": entry.findtext(
+                        "atom:published", default="", namespaces=ns
+                    )
+                })
+
+        except Exception:
+            errors.append(channel["name"])
+
+    return jsonify({
+        "status": "success",
+        "count": len(results),
+        "videos": results,
+        "errors": errors
+    })
+
 
 @app.route("/upload", methods=["POST"])
 def upload():
