@@ -1,6 +1,8 @@
 import os
-import requests
-from flask import Flask, jsonify, request
+import secrets
+from flask import Flask, request, jsonify
+import cloudinary
+import cloudinary.uploader
 
 app = Flask(__name__)
 
@@ -21,13 +23,8 @@ CHANNELS = [
 def home():
     return jsonify({
         "project": "GTA 6 Clips",
-        "status": "running",
-        "message": "YouTube channel tracker is ready"
+        "status": "running"
     })
-
-@app.route("/health")
-def health():
-    return jsonify({"status": "healthy"})
 
 @app.route("/channels")
 def channels():
@@ -37,15 +34,48 @@ def channels():
     })
 
 @app.route("/search")
-def search_youtube():
+def search():
     query = request.args.get("q", "GTA 6 funny moments")
+    from urllib.parse import quote_plus
+
     return jsonify({
-        "status": "ready",
+        "status": "success",
         "query": query,
-        "search_url": "https://www.youtube.com/results?search_query="
-                      + requests.utils.quote(query)
+        "youtube_page": "https://www.youtube.com/results?search_query=" + quote_plus(query),
+        "message": "Поисковая ссылка создана. Извлечение видео пока не настроено."
     })
 
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+@app.route("/upload", methods=["POST"])
+def upload():
+    token = os.environ.get("UPLOAD_TOKEN")
+    if not token:
+        return jsonify({"error": "UPLOAD_TOKEN не настроен"}), 503
+
+    provided_token = request.headers.get("X-Upload-Token", "")
+    if not secrets.compare_digest(provided_token, token):
+        return jsonify({"error": "Нет доступа"}), 401
+
+    video = request.files.get("file")
+    if not video:
+        return jsonify({"error": "Файл не найден"}), 400
+
+    cloudinary.config(
+        cloud_name=os.environ.get("CLOUDINARY_CLOUD_NAME"),
+        api_key=os.environ.get("CLOUDINARY_API_KEY"),
+        api_secret=os.environ.get("CLOUDINARY_API_SECRET"),
+        secure=True
+    )
+
+    try:
+        result = cloudinary.uploader.upload(
+            video,
+            resource_type="video",
+            folder="gta6clips"
+        )
+        return jsonify({
+            "status": "success",
+            "video_url": result.get("secure_url"),
+            "message": "Видео загружено в Cloudinary"
+        })
+    except Exception:
+        return jsonify({"error": "Не удалось загрузить видео"}), 500
