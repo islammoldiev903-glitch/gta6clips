@@ -7,17 +7,43 @@ import cloudinary.uploader
 app = Flask(__name__)
 
 CHANNELS = [
-    {"name": "IShowSpeed", "url": "https://www.youtube.com/@IShowSpeed"},
-    {"name": "Typical Gamer", "url": "https://www.youtube.com/@TypicalGamer"},
-    {"name": "Kai Cenat", "url": "https://www.youtube.com/@KaiCenat"},
-    {"name": "Windah Basudara", "url": "https://www.youtube.com/@WindahBasudara"},
-    {"name": "Gameplayrj", "url": "https://www.youtube.com/@Gameplayrj"},
-    {"name": "Scrachit Gaming", "url": "https://www.youtube.com/@scrachitgaming"},
-    {"name": "Ярос Нефрит", "url": "https://www.youtube.com/results?search_query=Ярос+Нефрит"},
-    {"name": "AmoRe", "url": "https://www.youtube.com/results?search_query=AmoRe+GTA"},
-    {"name": "Kuzma671games", "url": "https://www.youtube.com/results?search_query=Kuzma671games"},
-    {"name": "Джел", "url": "https://www.youtube.com/@prostojell"}
-]
+CHANNELS = [
+    {
+        "name": "IShowSpeed",
+        "url": "https://www.youtube.com/@IShowSpeed",
+        "channel_id": "UCWsDFcIhY2DBi3GB5uykGXA"
+    },
+    {
+        "name": "Typical Gamer",
+        "url": "https://www.youtube.com/@TypicalGamer",
+        "channel_id": "UC2wKfjlioOCLP4xQMOWNcgg"
+    },
+    {
+        "name": "Kai Cenat",
+        "url": "https://www.youtube.com/@KaiCenat",
+        "channel_id": "UCoEmptob-eEGKk18c2VplJg"
+    },
+    {
+        "name": "Windah Basudara",
+        "url": "https://www.youtube.com/@WindahBasudara",
+        "channel_id": "UCoIiiHof6BJ85PLuLkuxuhw"
+    },
+    {
+        "name": "Gameplayrj",
+        "url": "https://www.youtube.com/@Gameplayrj",
+        "channel_id": "UCJAbkIY17zAmCTNQHH0bQoQ"
+    },
+    {
+        "name": "Scrachit Gaming",
+        "url": "https://www.youtube.com/@scrachitgaming",
+        "channel_id": "UCJHNShrJLCXF2_Fawq_VO7Q"
+    },
+    {
+        "name": "Ярос Нефрит",
+        "url": "https://www.youtube.com/results?search_query=Ярос+Нефрит",
+        "channel_id": "UC9naO2dNeRRlya4IBdozPsQ"
+    }
+] 
 
 @app.route("/")
 def home():
