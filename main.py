@@ -1,12 +1,18 @@
+
 import os
 import secrets
-from flask import Flask, request, jsonify
+import xml.etree.ElementTree as ET
+from urllib.parse import quote_plus
+
+import requests
 import cloudinary
 import cloudinary.uploader
 
-app = Flask(__name__)
+from flask import Flask, request, jsonify
 
-CHANNELS = [
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
+
 CHANNELS = [
     {
         "name": "IShowSpeed",
@@ -43,81 +49,93 @@ CHANNELS = [
         "url": "https://www.youtube.com/results?search_query=Ярос+Нефрит",
         "channel_id": "UC9naO2dNeRRlya4IBdozPsQ"
     }
-] 
+]
 
 @app.route("/")
 def home():
     return jsonify({
         "project": "GTA 6 Clips",
-        "status": "running"
+        "status": "running",
+        "channels": len(CHANNELS),
+        "message": "Сервер работает"
     })
+
 
 @app.route("/channels")
 def channels():
     return jsonify({
+        "status": "success",
         "count": len(CHANNELS),
         "channels": CHANNELS
     })
 
+
 @app.route("/search")
 def search():
     query = request.args.get("q", "GTA 6 funny moments")
-    from urllib.parse import quote_plus
-
     return jsonify({
         "status": "success",
         "query": query,
-        "youtube_page": "https://www.youtube.com/results?search_query=" + quote_plus(query),
-        "message": "Поисковая ссылка создана. Извлечение видео пока не настроено."
+        "youtube_page": (
+            "https://www.youtube.com/results?search_query="
+            + quote_plus(query)
+        )
     })
-    
+
 
 @app.route("/videos")
 def videos():
-    import xml.etree.ElementTree as ET
-    import requests
-
     results = []
     errors = []
+
+    namespaces = {
+        "atom": "http://www.w3.org/2005/Atom",
+        "yt": "http://www.youtube.com/xml/schemas/2015"
+    }
 
     for channel in CHANNELS:
         channel_id = channel.get("channel_id")
 
         if not channel_id:
+            errors.append(channel["name"] + ": нет ID канала")
             continue
 
-        try:
-            rss_url = (
-                "https://www.youtube.com/feeds/videos.xml"
-                "?channel_id=" + channel_id
-            )
+        feed_url = (
+            "https://www.youtube.com/feeds/videos.xml?channel_id="
+            + channel_id
+        )
 
-            response = requests.get(rss_url, timeout=20)
+        try:
+            response = requests.get(
+                feed_url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=20
+            )
             response.raise_for_status()
 
             root = ET.fromstring(response.text)
 
-            ns = {
-                "atom": "http://www.w3.org/2005/Atom",
-                "yt": "http://www.youtube.com/xml/schemas/2015"
-            }
+            for entry in root.findall("atom:entry", namespaces):
+                video_id = entry.findtext(
+                    "yt:videoId", default="", namespaces=namespaces
+                )
 
-            for entry in root.findall("atom:entry", ns):
                 results.append({
                     "channel": channel["name"],
                     "title": entry.findtext(
-                        "atom:title", default="", namespaces=ns
+                        "atom:title", default="", namespaces=namespaces
                     ),
-                    "video_id": entry.findtext(
-                        "yt:videoId", default="", namespaces=ns
-                    ),
+                    "video_id": video_id,
+                    "url": "https://www.youtube.com/watch?v=" + video_id,
                     "published": entry.findtext(
-                        "atom:published", default="", namespaces=ns
+                        "atom:published",
+                        default="",
+                        namespaces=namespaces
                     )
                 })
 
         except Exception:
-            errors.append(channel["name"])
+            errors.append(channel["name"] + ": не удалось получить RSS")
 
     return jsonify({
         "status": "success",
@@ -129,35 +147,59 @@ def videos():
 
 @app.route("/upload", methods=["POST"])
 def upload():
-    token = os.environ.get("UPLOAD_TOKEN")
+    token = os.environ.get("UPLOAD_TOKEN", "")
+    provided_token = request.headers.get("X-Upload-Token", "")
+
     if not token:
         return jsonify({"error": "UPLOAD_TOKEN не настроен"}), 503
 
-    provided_token = request.headers.get("X-Upload-Token", "")
     if not secrets.compare_digest(provided_token, token):
         return jsonify({"error": "Нет доступа"}), 401
 
     video = request.files.get("file")
-    if not video:
-        return jsonify({"error": "Файл не найден"}), 400
 
-    cloudinary.config(
-        cloud_name=os.environ.get("CLOUDINARY_CLOUD_NAME"),
-        api_key=os.environ.get("CLOUDINARY_API_KEY"),
-        api_secret=os.environ.get("CLOUDINARY_API_SECRET"),
-        secure=True
-    )
+    if not video:
+        return jsonify({"error": "Видео не найдено"}), 400
+
+    required = [
+        "CLOUDINARY_CLOUD_NAME",
+        "CLOUDINARY_API_KEY",
+        "CLOUDINARY_API_SECRET"
+    ]
+
+    if not all(os.environ.get(key) for key in required):
+        return jsonify({"error": "Настройки Cloudinary неполные"}), 503
 
     try:
+        cloudinary.config(
+            cloud_name=os.environ["CLOUDINARY_CLOUD_NAME"],
+            api_key=os.environ["CLOUDINARY_API_KEY"],
+            api_secret=os.environ["CLOUDINARY_API_SECRET"],
+            secure=True
+        )
+
         result = cloudinary.uploader.upload(
             video,
             resource_type="video",
             folder="gta6clips"
         )
+
         return jsonify({
             "status": "success",
             "video_url": result.get("secure_url"),
             "message": "Видео загружено в Cloudinary"
         })
+
     except Exception:
-        return jsonify({"error": "Не удалось загрузить видео"}), 500
+        return jsonify({
+            "error": "Ошибка загрузки видео в Cloudinary"
+        }), 500
+
+
+@app.errorhandler(413)
+def file_too_large(error):
+    return jsonify({"error": "Файл слишком большой. Максимум 500 МБ."}), 413
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
