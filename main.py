@@ -136,6 +136,68 @@ def videos():
     })
 
 
+
+@app.get("/upload-page")
+def upload_page():
+    # Token is entered by the user in this page and is not saved by the app.
+    return """
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GTA 6 Clips — загрузка видео</title>
+  <style>
+    body{font:16px system-ui,sans-serif;max-width:560px;margin:32px auto;padding:0 16px}
+    input,button{font:inherit;display:block;width:100%;box-sizing:border-box;margin:12px 0;padding:12px}
+    button{cursor:pointer}
+    #status{overflow-wrap:anywhere;white-space:pre-wrap}
+  </style>
+</head>
+<body>
+  <h1>Загрузка видео в Cloudinary</h1>
+  <p>Выбери видео и введи UPLOAD_TOKEN из Render. Токен не сохраняется этой страницей.</p>
+  <form id="uploadForm">
+    <label>Видео (MP4, MOV, M4V или WEBM)
+      <input id="video" type="file" accept=".mp4,.mov,.m4v,.webm,video/*" required>
+    </label>
+    <label>UPLOAD_TOKEN
+      <input id="token" type="password" autocomplete="off" required>
+    </label>
+    <button type="submit">Загрузить</button>
+  </form>
+  <p id="status" role="status"></p>
+  <script>
+    const form = document.getElementById('uploadForm');
+    const status = document.getElementById('status');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const file = document.getElementById('video').files[0];
+      const token = document.getElementById('token').value;
+      if (!file || !token) { status.textContent = 'Выбери видео и введи токен.'; return; }
+      const data = new FormData();
+      data.append('file', file);
+      status.textContent = 'Загрузка… не закрывай страницу.';
+      try {
+        const response = await fetch('/upload', {
+          method: 'POST',
+          headers: {'X-Upload-Token': token},
+          body: data
+        });
+        const result = await response.json();
+        status.textContent = response.ok
+          ? 'Успешно загружено: ' + (result.url || '')
+          : 'Ошибка: ' + (result.error || response.status);
+      } catch (error) {
+        status.textContent = 'Не удалось выполнить загрузку. Проверь соединение и логи Render.';
+      }
+    });
+  </script>
+</body>
+</html>
+"""
+
+
 @app.post("/upload")
 def upload():
     expected_token = os.getenv("UPLOAD_TOKEN")
